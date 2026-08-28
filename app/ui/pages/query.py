@@ -1,12 +1,18 @@
 """Query Workspace page — IDE-like SQL editor with catalog browser and persistent tabs."""
 
 import time
+from typing import cast
 
-from nicegui import ui
+from nicegui import run, ui
 
 from app.services.metastore import manager
 from app.services.metastore.asset_service import AssetPath
-from app.services.query import QueryEngine, QueryTabService
+from app.services.query import (
+    DEFAULT_QUERY_ROW_LIMIT,
+    QUERY_ROW_LIMIT_OPTIONS,
+    QueryEngine,
+    QueryTabService,
+)
 from app.ui.components.catalog_browser import render_hierarchy_tree
 from app.ui.components.layout import layout_frame
 from app.ui.components.results_grid import ResultsGrid
@@ -95,7 +101,17 @@ def _build_catalog_tree() -> ui.tree:
 
 def _render_results(results_container, result: dict):
     """Render query results using AG Grid with typed headers."""
-    ResultsGrid().render(results_container, result)
+    ResultsGrid().render(results_container, result, show_export_actions=True)
+
+
+async def _execute_query_for_display(
+    query_engine: QueryEngine,
+    sql: str,
+    row_limit: int,
+) -> dict:
+    """Run synchronous DuckDB work outside NiceGUI's event-loop thread."""
+    result = await run.io_bound(query_engine.execute_for_display, sql, row_limit)
+    return cast(dict, result)
 
 
 def query_workspace(initial_table: str | None = None):
@@ -178,6 +194,20 @@ def query_workspace(initial_table: str | None = None):
                                 .props("color=primary dense")
                                 .tooltip("Shift+Enter")
                             )
+                            row_limit_select = (
+                                ui.select(
+                                    options={
+                                        limit: f"{limit:,}" for limit in QUERY_ROW_LIMIT_OPTIONS
+                                    },
+                                    value=DEFAULT_QUERY_ROW_LIMIT,
+                                    label="Rows",
+                                )
+                                .props("dense outlined options-dense")
+                                .style("width: 110px")
+                            )
+                            row_limit_select.tooltip(
+                                "Maximum rows shown; browser results are also capped at 32 MiB"
+                            )
                             status_label = ui.label("").classes("text-caption text-grey")
                             tab_bar_row = (
                                 ui.row()
@@ -241,13 +271,25 @@ def query_workspace(initial_table: str | None = None):
                         return
 
                     execute_btn.disable()
+                    row_limit_select.disable()
                     status_label.set_text("⏳ Running...")
 
                     try:
-                        result = query_engine.execute_typed(sql.strip())
-                        results_grid.render(results_container, result)
+                        row_limit = int(row_limit_select.value or DEFAULT_QUERY_ROW_LIMIT)
+                        result = await _execute_query_for_display(
+                            query_engine,
+                            sql.strip(),
+                            row_limit,
+                        )
+                        results_grid.render(
+                            results_container,
+                            result,
+                            show_export_actions=True,
+                        )
                         if result.get("success"):
-                            status_label.set_text(f"✅ {result.get('row_count', 0)} rows")
+                            row_count = int(result.get("row_count", 0))
+                            truncated = " · truncated" if result.get("truncated") else ""
+                            status_label.set_text(f"✅ {row_count:,} rows shown{truncated}")
                         else:
                             status_label.set_text("❌ Error")
                     except Exception as e:
@@ -257,6 +299,7 @@ def query_workspace(initial_table: str | None = None):
                         status_label.set_text("❌ Error")
                     finally:
                         execute_btn.enable()
+                        row_limit_select.enable()
 
                 execute_btn.on_click(run_query)
                 ui.on("execute-query", lambda _: run_query())

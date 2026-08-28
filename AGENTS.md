@@ -50,6 +50,9 @@ describing behavior that is no longer true.
   switches between icons with labels and icons-only mode; the current route remains highlighted.
 - SQL and other CodeMirror editors should fill the available workspace height, including for empty
   files.
+- Interactive Query results default to 1,000 displayed rows and are always capped at 32 MiB of
+  normalized browser row data. CSV export and clipboard copy operate on that bounded display
+  window. This presentation policy must not change SQL Job semantics.
 
 ## Engineering Standards
 

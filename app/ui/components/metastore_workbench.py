@@ -108,13 +108,13 @@ class WorkbenchMetric:
 
     def render(self) -> None:
         with ui.card().classes("q-pa-md col metastore-workbench-metric"):
-            with ui.row().classes("items-start no-wrap gap-3"):
-                with ui.element("span").classes("metastore-workbench-metric-icon"):
-                    ui.icon(self._icon, color=self._color, size="24px")
-                with ui.column().classes("gap-0 min-w-0"):
+            with ui.column().classes("gap-0 min-w-0"):
+                with ui.row().classes("items-start no-wrap gap-3"):
+                    with ui.element("span").classes("metastore-workbench-metric-icon"):
+                        ui.icon(self._icon, color=self._color, size="24px")
                     ui.label(self._label).classes("text-caption text-grey-6")
-                    ui.label(self._value).classes("text-h6 text-weight-medium")
-                    ui.label(self._detail).classes("text-caption text-grey-6 ellipsis")
+                ui.label(self._value).classes("text-h6 text-weight-medium")
+                ui.label(self._detail).classes("text-caption text-grey-6 ellipsis")
 
 
 class MetastoreWorkbench:

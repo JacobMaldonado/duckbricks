@@ -169,7 +169,11 @@ Common modifiers: `flat dense round`, `color=white` (on the header).
 
 ### Tables
 
-- **Results grid:** `app/ui/components/results_grid.py` renders query results; right-aligned numeric cells use muted color `#9e9e9e`.
+- **Results grid:** `app/ui/components/results_grid.py` renders query results; right-aligned numeric
+  cells use muted color `#9e9e9e`. Interactive queries label the count as rows “shown” and place
+  an orange warning banner above the grid when the selected row window or 32 MiB browser-data
+  limit truncates the result. The same toolbar provides CSV download and clipboard copy for the
+  displayed result window. Column headers reveal the complete name and DuckDB type on hover.
 - **Schema display:** table-formatted information-schema metadata in the Metastore Workbench.
 
 ### Alerts & Toasts

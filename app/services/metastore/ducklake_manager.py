@@ -1,5 +1,6 @@
 """DuckDB + DuckLake connection manager."""
 
+import json
 import threading
 
 import duckdb
@@ -228,6 +229,96 @@ class MetastoreManager:
                     "rows": [],
                     "row_count": 0,
                     "error": str(e),
+                }
+
+    def execute_query_window(
+        self,
+        sql: str,
+        *,
+        row_limit: int,
+        result_size_limit_bytes: int,
+    ) -> dict:
+        """Execute SQL and incrementally collect a browser-safe result window."""
+        if not self._initialized:
+            raise RuntimeError("Metastore not initialized.")
+        if row_limit < 1:
+            raise ValueError("row_limit must be at least 1")
+        if result_size_limit_bytes < 2:
+            raise ValueError("result_size_limit_bytes must be at least 2")
+
+        result_metadata = {
+            "truncated": False,
+            "truncation_reason": None,
+            "result_size_bytes": 2,
+            "row_limit": row_limit,
+            "result_size_limit_bytes": result_size_limit_bytes,
+        }
+
+        with self._lock:
+            try:
+                result = self._conn.execute(sql)
+                description = result.description
+                if not description:
+                    return {
+                        "success": True,
+                        "columns": [],
+                        "display_rows": [],
+                        "row_count": 0,
+                        "message": "Query executed successfully (no results).",
+                        **result_metadata,
+                    }
+
+                columns = [{"name": desc[0], "type": str(desc[1])} for desc in description]
+                column_names = [column["name"] for column in columns]
+                display_rows: list[dict[str, str]] = []
+                result_size_bytes = 2
+                truncation_reason: str | None = None
+
+                while True:
+                    row = result.fetchone()
+                    if row is None:
+                        break
+                    if len(display_rows) >= row_limit:
+                        truncation_reason = "row_limit"
+                        break
+
+                    display_row = {
+                        name: "" if value is None else str(value)
+                        for name, value in zip(column_names, row)
+                    }
+                    encoded_row = json.dumps(
+                        display_row,
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    ).encode("utf-8")
+                    separator_bytes = 1 if display_rows else 0
+                    candidate_size = result_size_bytes + separator_bytes + len(encoded_row)
+                    if candidate_size > result_size_limit_bytes:
+                        truncation_reason = "size_limit"
+                        break
+
+                    display_rows.append(display_row)
+                    result_size_bytes = candidate_size
+
+                return {
+                    "success": True,
+                    "columns": columns,
+                    "display_rows": display_rows,
+                    "row_count": len(display_rows),
+                    "truncated": truncation_reason is not None,
+                    "truncation_reason": truncation_reason,
+                    "result_size_bytes": result_size_bytes,
+                    "row_limit": row_limit,
+                    "result_size_limit_bytes": result_size_limit_bytes,
+                }
+            except Exception as e:
+                return {
+                    "success": False,
+                    "columns": [],
+                    "display_rows": [],
+                    "row_count": 0,
+                    "error": str(e),
+                    **result_metadata,
                 }
 
     def get_table(self, table_name: str) -> dict | None:

@@ -195,13 +195,18 @@ DuckDB is an in-process analytical database optimized for OLAP workloads. It nat
 1. User submits SQL query via NiceGUI or FastAPI
 2. Service layer validates query and checks metastore initialization
 3. `DuckLakeManager.execute_query(sql)` acquires lock and executes query via DuckDB
-4. Results are fetched as Python lists and returned to caller
-5. UI renders results in a table or API serializes to JSON
+4. Unrestricted service callers fetch their complete result using the legacy execution methods
+5. The interactive Query page uses `execute_query_window`, which fetches incrementally without
+   rewriting SQL and stops at its selected row limit or the hard 32 MiB display-data limit
+6. UI renders the bounded result in AG Grid and identifies truncated results without running an
+   additional count query
 
 **Current Limitations:**
 - Single in-process connection (no concurrent query execution)
 - No query result caching
 - Limited query observability (no query plans, execution time tracking)
+- Interactive limits bound browser data, but they do not guarantee that DuckDB scans only the
+  displayed number of source rows
 
 **Future Enhancements:**
 - Connection pooling for concurrent queries
@@ -978,14 +983,12 @@ External Client (CLI, CI/CD)
 ```
 User submits SQL query
     │
-    ├─► NiceGUI /query page OR FastAPI POST /api/query
+    ├─► NiceGUI /query page
     │
     └──────────────────────────────────────▼
-                            QueryService.execute_query(sql)
+                            QueryEngine.execute_for_display(sql, row_limit)
                                     │
-                                    ├─► Validate SQL (basic checks)
-                                    │
-                                    ├─► DuckLakeManager.execute_query(sql)
+                                    ├─► DuckLakeManager.execute_query_window(sql, limits)
                                     │       │
                                     │       ├─► Acquire thread lock
                                     │       │
@@ -994,12 +997,19 @@ User submits SQL query
                                     │       │       └─► DuckLake reads Parquet files
                                     │       │               from StorageBackend
                                     │       │
-                                    │       └─► Fetch results (rows, columns)
+                                    │       └─► Fetch one row at a time
+                                    │               ├─► Normalize the AG Grid display row
+                                    │               ├─► Stop after selected rows + sentinel
+                                    │               └─► Stop before 32 MiB of row JSON
                                     │
-                                    ├─► QueryRepository.save_execution(...)  [Postgres]
-                                    │
-                                    └─► Return results to user
+                                    └─► Return displayed rows + truncation metadata
 ```
+
+The Query page defaults to 1,000 displayed rows and offers 100, 500, 1,000, 5,000, and
+10,000-row windows. The selector is page-scoped and is not persisted. The 32 MiB display-data
+limit is unconditional. CSV download and clipboard copy serialize this already-bounded display
+window and never re-run the query. SQL Jobs and other non-UI execution paths retain unrestricted
+semantics.
 
 ### 6.3 Metastore Update Flow
 

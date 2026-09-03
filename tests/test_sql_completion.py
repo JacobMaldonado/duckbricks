@@ -1,17 +1,11 @@
-"""Unit tests for the SQL completion engine.
-
-Covers SqlContextParser (is_after_table_context, is_after_column_context,
-extract_table_aliases, extract_dot_prefix) and CompletionSchemaProvider.build()
-across 50 scenarios including simple queries, CTEs, subqueries, multiple SELECTs,
-JOINs, and error-handling edge cases.
-"""
+"""Unit tests for the server-side half of the SQL completion engine."""
 
 from unittest.mock import MagicMock
 
 import pytest
 
 from app.services.completion.schema_provider import CompletionSchemaProvider
-from app.services.completion.sql_context_parser import SqlContextParser
+from app.services.completion.sql_context_parser import SqlContextParser, SqlTableReference
 
 # ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -243,32 +237,86 @@ class TestExtractDotPrefix:
         assert SqlContextParser.extract_dot_prefix("") is None
 
 
+class TestActiveStatement:
+    def test_returns_statement_containing_cursor(self):
+        sql = "SELECT * FROM old_table; SELECT  FROM current_table; SELECT 3"
+        cursor = sql.index(" FROM current_table")
+
+        assert SqlContextParser.active_statement(sql, cursor) == " SELECT  FROM current_table"
+
+    def test_bounds_cursor_to_document(self):
+        assert SqlContextParser.active_statement("SELECT 1", 999) == "SELECT 1"
+
+
+class TestExtractTableReferences:
+    def test_preserves_each_join_source_and_alias_once(self):
+        result = SqlContextParser.extract_table_references(
+            "SELECT * FROM orders o JOIN customers AS c ON o.customer_id = c.id"
+        )
+
+        assert result == [
+            SqlTableReference(path="orders", alias="o"),
+            SqlTableReference(path="customers", alias="c"),
+        ]
+
+    def test_uses_table_name_as_alias_when_not_explicit(self):
+        result = SqlContextParser.extract_table_references(
+            "SELECT * FROM duckbricks.finance.bmv_emisoras"
+        )
+
+        assert result == [
+            SqlTableReference(
+                path="duckbricks.finance.bmv_emisoras",
+                alias="bmv_emisoras",
+            )
+        ]
+
+
 # ─── CompletionSchemaProvider.build() ────────────────────────────────────────
 
 
 class TestCompletionSchemaProviderBuild:
-    """CompletionSchemaProvider.build() — 10 scenarios."""
+    """CompletionSchemaProvider.build() returns canonical, ordered assets."""
 
-    def test_returns_empty_dict_when_not_initialized(self):
+    def test_returns_empty_table_list_when_not_initialized(self):
         metastore = MagicMock()
         metastore.is_initialized = False
         provider = CompletionSchemaProvider(metastore)
-        assert provider.build() == {}
+        assert provider.build() == {"tables": []}
 
-    def test_each_table_registered_under_three_paths(self, mock_metastore):
+    def test_table_is_returned_once_with_canonical_identity(self, mock_metastore):
         mock_metastore.list_catalogs.return_value = ["cat"]
         mock_metastore.list_schemas.return_value = ["sch"]
-        mock_metastore.list_tables_in_schema_with_types.return_value = [{"name": "tbl"}]
+        mock_metastore.list_tables_in_schema_with_types.return_value = [
+            {"name": "tbl", "table_type": "VIEW"}
+        ]
         mock_metastore.list_columns.return_value = [{"name": "id", "type": "INTEGER"}]
 
         result = CompletionSchemaProvider(mock_metastore).build()
 
-        assert "tbl" in result
-        assert "sch.tbl" in result
-        assert "cat.sch.tbl" in result
+        assert result["tables"] == [
+            {
+                "catalog": "cat",
+                "schema": "sch",
+                "name": "tbl",
+                "qualified_name": "cat.sch.tbl",
+                "asset_type": "VIEW",
+                "columns": [
+                    {
+                        "name": "id",
+                        "type": "INTEGER",
+                        "data_type": "INTEGER",
+                        "ordinal": 1,
+                    }
+                ],
+            }
+        ]
 
-    def test_column_metadata_preserved_on_all_paths(self, mock_metastore):
-        columns = [{"name": "user_id", "type": "BIGINT"}, {"name": "email", "type": "VARCHAR"}]
+    def test_column_metadata_and_order_are_preserved(self, mock_metastore):
+        columns = [
+            {"name": "user_id", "type": "BIGINT", "nullable": False},
+            {"name": "email", "type": "VARCHAR", "nullable": True},
+        ]
         mock_metastore.list_catalogs.return_value = ["main"]
         mock_metastore.list_schemas.return_value = ["public"]
         mock_metastore.list_tables_in_schema_with_types.return_value = [{"name": "users"}]
@@ -276,14 +324,21 @@ class TestCompletionSchemaProviderBuild:
 
         result = CompletionSchemaProvider(mock_metastore).build()
 
-        assert result["users"] == columns
-        assert result["public.users"] == columns
-        assert result["main.public.users"] == columns
+        result_columns = result["tables"][0]["columns"]
+        assert [column["name"] for column in result_columns] == ["user_id", "email"]
+        assert result_columns[0] == {
+            "name": "user_id",
+            "type": "BIGINT",
+            "nullable": False,
+            "data_type": "BIGINT",
+            "ordinal": 1,
+        }
+        assert result_columns[1]["ordinal"] == 2
 
     def test_handles_list_catalogs_exception(self, mock_metastore):
         mock_metastore.list_catalogs.side_effect = RuntimeError("DB unavailable")
         result = CompletionSchemaProvider(mock_metastore).build()
-        assert result == {}
+        assert result == {"tables": []}
 
     def test_handles_list_schemas_exception_for_one_catalog(self, mock_metastore):
         mock_metastore.list_catalogs.return_value = ["cat_ok", "cat_bad"]
@@ -294,8 +349,7 @@ class TestCompletionSchemaProviderBuild:
         mock_metastore.list_columns.return_value = []
 
         result = CompletionSchemaProvider(mock_metastore).build()
-        # Only cat_ok's table should be present
-        assert "t" in result
+        assert [table["qualified_name"] for table in result["tables"]] == ["cat_ok.sch.t"]
 
     def test_handles_list_tables_exception_for_one_schema(self, mock_metastore):
         mock_metastore.list_catalogs.return_value = ["cat"]
@@ -306,7 +360,7 @@ class TestCompletionSchemaProviderBuild:
         mock_metastore.list_columns.return_value = []
 
         result = CompletionSchemaProvider(mock_metastore).build()
-        assert "t" in result
+        assert [table["qualified_name"] for table in result["tables"]] == ["cat.good_sch.t"]
 
     def test_multiple_tables_in_same_schema_all_registered(self, mock_metastore):
         mock_metastore.list_catalogs.return_value = ["main"]
@@ -320,10 +374,11 @@ class TestCompletionSchemaProviderBuild:
 
         result = CompletionSchemaProvider(mock_metastore).build()
 
-        for table in ("orders", "products", "customers"):
-            assert table in result
-            assert f"public.{table}" in result
-            assert f"main.public.{table}" in result
+        assert [table["name"] for table in result["tables"]] == [
+            "orders",
+            "products",
+            "customers",
+        ]
 
     def test_multiple_schemas_across_one_catalog(self, mock_metastore):
         mock_metastore.list_catalogs.return_value = ["main"]
@@ -335,8 +390,10 @@ class TestCompletionSchemaProviderBuild:
 
         result = CompletionSchemaProvider(mock_metastore).build()
 
-        assert "raw.events" in result
-        assert "staging.events_clean" in result
+        assert [table["qualified_name"] for table in result["tables"]] == [
+            "main.raw.events",
+            "main.staging.events_clean",
+        ]
 
     def test_multiple_catalogs_produce_distinct_paths(self, mock_metastore):
         mock_metastore.list_catalogs.return_value = ["cat_a", "cat_b"]
@@ -346,10 +403,12 @@ class TestCompletionSchemaProviderBuild:
 
         result = CompletionSchemaProvider(mock_metastore).build()
 
-        assert "cat_a.sch.t" in result
-        assert "cat_b.sch.t" in result
+        assert [table["qualified_name"] for table in result["tables"]] == [
+            "cat_a.sch.t",
+            "cat_b.sch.t",
+        ]
 
-    def test_empty_metastore_returns_empty_dict(self, mock_metastore):
+    def test_empty_metastore_returns_empty_table_list(self, mock_metastore):
         mock_metastore.list_catalogs.return_value = []
         result = CompletionSchemaProvider(mock_metastore).build()
-        assert result == {}
+        assert result == {"tables": []}

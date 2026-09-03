@@ -9,6 +9,8 @@ from app.ui.components.results_grid import (
     ResultExport,
     _build_column_definitions,
     _clipboard_script,
+    _format_execution_time,
+    _result_summary,
     _row_summary,
     _truncation_message,
 )
@@ -18,6 +20,16 @@ from app.ui.pages.query import _execute_query_for_display
 def test_row_summary_describes_rows_as_shown() -> None:
     assert _row_summary(1) == "1 row shown"
     assert _row_summary(1_000) == "1,000 rows shown"
+
+
+def test_result_summary_includes_execution_time_when_available() -> None:
+    assert _result_summary(1_000, 0.237) == "1,000 rows shown · Execution time 237 ms"
+    assert _result_summary(1, 1.234) == "1 row shown · Execution time 1.23 s"
+    assert _result_summary(0, None) == "0 rows shown"
+
+
+def test_execution_time_formatter_handles_very_fast_queries() -> None:
+    assert _format_execution_time(0.0004) == "<1 ms"
 
 
 def test_row_limit_truncation_message() -> None:

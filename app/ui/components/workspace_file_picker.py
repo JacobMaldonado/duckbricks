@@ -195,3 +195,126 @@ class WorkspaceFilePicker:
             if not query or query in node.path.casefold():
                 filtered.append(node)
         return filtered
+
+
+class WorkspaceSaveDialog:
+    """Selects a workspace folder and SQL filename for Query Editor Save As."""
+
+    def __init__(
+        self,
+        workspace_service: WorkspaceService,
+        on_save: Callable[[str], None],
+        *,
+        suggested_path: str = "query.sql",
+    ) -> None:
+        self._workspace_service = workspace_service
+        self._on_save = on_save
+        suggested = Path(suggested_path)
+        self._selected_directory = "" if str(suggested.parent) == "." else str(suggested.parent)
+        self._suggested_filename = suggested.stem or "query"
+        self._directory_label: ui.label | None = None
+        self._filename_input: ui.input | None = None
+
+    def open(self) -> None:
+        ui.add_head_html(WORKSPACE_FILE_PICKER_CSS)
+        with (
+            ui.dialog().props("maximized") as dialog,
+            ui.card().classes("w-full h-full q-pa-none gap-0"),
+        ):
+            with ui.row().classes("w-full items-center gap-3 q-pa-md border-b"):
+                ui.icon("save_as", color="primary", size="26px")
+                ui.label("Save query to workspace").classes("text-h6 text-weight-medium")
+                ui.space()
+                ui.button(icon="close", on_click=dialog.close).props(
+                    "flat round dense color=grey-7 aria-label=Close"
+                )
+
+            with ui.element("div").classes("w-full workspace-picker-body"):
+                with ui.column().classes("workspace-picker-tree gap-1 q-pa-sm"):
+                    ui.label("Choose folder").classes("text-subtitle2 q-px-sm q-py-xs")
+                    self._render_directory_option("Workspace root", "", "home")
+                    for node in self._workspace_service.list_tree():
+                        if node.is_dir:
+                            self._render_directory_node(node)
+                with ui.column().classes("workspace-picker-preview gap-4 q-pa-lg"):
+                    ui.label("File name").classes("text-subtitle2")
+                    filename_input = (
+                        ui.input(value=self._suggested_filename)
+                        .props("outlined autofocus suffix=.sql")
+                        .classes("w-full")
+                    )
+                    self._filename_input = filename_input
+                    ui.label(
+                        "Workspace files are saved explicitly. Your query tab draft continues "
+                        "to autosave between file saves."
+                    ).classes("text-body2 text-grey-7").style("max-width: 620px")
+                    with ui.card().classes("w-full q-pa-md bg-grey-1"):
+                        ui.label("Destination").classes("text-caption text-grey-6")
+                        self._directory_label = ui.label(
+                            self._target_path(filename_input.value)
+                        ).classes("text-body2 text-weight-medium")
+
+                    filename_input.on_value_change(
+                        lambda event: self._update_target_label(event.value or "")
+                    )
+
+            with ui.row().classes("w-full items-center gap-3 q-pa-md border-t"):
+                ui.space()
+                ui.button("Cancel", on_click=dialog.close).props("flat color=grey-7")
+
+                def save() -> None:
+                    try:
+                        target_path = self._target_path(filename_input.value or "")
+                    except ValueError as exc:
+                        ui.notification(str(exc), type="warning")
+                        return
+                    dialog.close()
+                    self._on_save(target_path)
+
+                ui.button("Save", icon="save", on_click=save).props("color=primary")
+        dialog.open()
+
+    def _render_directory_node(self, node: WorkspaceNode) -> None:
+        with ui.expansion(node.name, icon="folder").classes("w-full").props("dense"):
+            self._render_directory_option("Use this folder", node.path, "folder_open")
+            for child in node.children:
+                if child.is_dir:
+                    self._render_directory_node(child)
+
+    def _render_directory_option(self, label: str, path: str, icon: str) -> None:
+        with (
+            ui.row()
+            .classes("w-full items-center gap-2 cursor-pointer rounded q-px-sm q-py-xs")
+            .on("click", lambda selected_path=path: self._select_directory(selected_path))
+        ):
+            ui.icon(icon, color="blue-grey-6", size="18px")
+            ui.label(label).classes("text-body2")
+
+    def _select_directory(self, relative_path: str) -> None:
+        self._selected_directory = relative_path
+        current_filename = self._filename_input.value if self._filename_input else ""
+        self._update_target_label(current_filename or "")
+
+    def _update_target_label(self, filename: str) -> None:
+        if not self._directory_label:
+            return
+        try:
+            target = self._target_path(filename)
+        except ValueError:
+            target = "Enter a valid SQL filename"
+        self._directory_label.set_text(target)
+
+    def _target_path(self, filename: str) -> str:
+        normalized_name = filename.strip()
+        if not normalized_name:
+            raise ValueError("Enter a file name")
+        if Path(normalized_name).name != normalized_name or "\\" in normalized_name:
+            raise ValueError("File name must not contain a folder path")
+        suffix = Path(normalized_name).suffix.lower()
+        if not suffix:
+            normalized_name += ".sql"
+        elif suffix != ".sql":
+            raise ValueError("Query workspace files must use the .sql extension")
+        if not self._selected_directory:
+            return normalized_name
+        return str(Path(self._selected_directory) / normalized_name)

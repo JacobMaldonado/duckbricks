@@ -145,15 +145,21 @@ def test_existing_typed_execution_remains_unrestricted(
     assert len(result["rows"]) == 1_001
 
 
-def test_query_engine_applies_the_selected_rows_and_hard_size_limit() -> None:
+def test_query_engine_applies_limits_and_records_execution_time(monkeypatch) -> None:
     metastore = MagicMock(spec=MetastoreManager)
     expected = {"success": True, "row_count": 0}
     metastore.execute_query_window.return_value = expected
     engine = QueryEngine(metastore)
+    clock = iter((10.0, 10.25))
+    monkeypatch.setattr("app.services.query.query_engine.perf_counter", lambda: next(clock))
 
     result = engine.execute_for_display("SELECT 1", 5_000)
 
-    assert result is expected
+    assert result == {
+        "success": True,
+        "row_count": 0,
+        "execution_time_seconds": 0.25,
+    }
     metastore.execute_query_window.assert_called_once_with(
         "SELECT 1",
         row_limit=5_000,

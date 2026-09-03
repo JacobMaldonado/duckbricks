@@ -128,7 +128,11 @@ NiceGUI is a Python-based UI framework that enables rapid development of web int
 - Metastore Workbench: catalog hierarchy, schema assets, comments, columns, previews,
   DuckLake history, and physical properties. Quality, usage, tags, and lineage intentionally
   remain unconfigured until DuckBricks has dedicated application services for them.
-- Query Workspace: SQL editor with schema browser and results table
+- Query Workspace: persistent PostgreSQL-backed SQL draft tabs, workspace `.sql` open/save,
+  schema-aware CodeMirror completion, a catalog browser, and bounded results table. Draft edits
+  autosave after a short delay and also use tab-scoped browser recovery so reloads or navigation
+  do not discard recent input. Workspace files change only through explicit Save/Save As actions;
+  revision hashes prevent silently overwriting a file changed outside the editor.
 - Jobs: an operations dashboard backed by live Prefect telemetry, native job/run detail,
   and a full-page pipeline editor with a workspace file picker, schedule builder, dependency
   controls, and Mermaid DAG preview
@@ -198,8 +202,9 @@ DuckDB is an in-process analytical database optimized for OLAP workloads. It nat
 4. Unrestricted service callers fetch their complete result using the legacy execution methods
 5. The interactive Query page uses `execute_query_window`, which fetches incrementally without
    rewriting SQL and stops at its selected row limit or the hard 32 MiB display-data limit
-6. UI renders the bounded result in AG Grid and identifies truncated results without running an
-   additional count query
+6. `QueryEngine` records the elapsed execution and result-fetch time around that bounded call
+7. UI renders the bounded result in AG Grid, reports its elapsed time, and identifies truncated
+   results without running an additional count query
 
 **Current Limitations:**
 - Single in-process connection (no concurrent query execution)
@@ -558,6 +563,17 @@ CREATE INDEX idx_columns_name_gin ON metastore.columns USING gin(to_tsvector('en
 The `app` schema currently stores jobs, job tasks, DAG edges, legacy execution records, Git
 connections/folders, and persisted query tabs. The SQLAlchemy models in
 `app/services/database/models/app.py` are the source of truth.
+
+Query tabs store their current SQL text independently from workspace files. A tab may optionally
+bind to one workspace-relative `.sql` path plus the SHA-256 revision last opened or saved. This
+keeps database-backed drafts durable while preserving explicit file-save semantics and enabling
+external-change detection. Completion metadata comes from the live DuckLake catalogs through
+`/api/completion/schema`; the payload represents each table once with canonical source identity,
+ordered columns, types, and nullability. Browser completion scopes table references to the active
+semicolon-delimited statement, ranks its columns ahead of DuckDB functions/keywords, and qualifies
+column insertions when multiple joined sources are present. Table completion inserts a
+schema-qualified reference, falling back to the full catalog path only when two catalogs expose
+the same schema and table name.
 
 The job-specific relationship is:
 

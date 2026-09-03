@@ -53,6 +53,11 @@ describing behavior that is no longer true.
 - Interactive Query results default to 1,000 displayed rows and are always capped at 32 MiB of
   normalized browser row data. CSV export and clipboard copy operate on that bounded display
   window. This presentation policy must not change SQL Job semantics.
+- Query tabs are durable PostgreSQL-backed drafts. Draft content autosaves, while workspace `.sql`
+  files change only through explicit Save or Save As; preserve external-file revision checks and
+  browser recovery when changing the editor workflow.
+- Query completion is scoped to the active SQL statement. Referenced-table columns, types, and
+  source aliases rank ahead of the intentionally small generic SQL vocabulary.
 
 ## Engineering Standards
 

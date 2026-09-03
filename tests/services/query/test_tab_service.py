@@ -14,6 +14,8 @@ def _make_tab(tab_id: int, name: str, sql_content: str = "", position: int = 0):
     tab.id = tab_id
     tab.name = name
     tab.sql_content = sql_content
+    tab.workspace_path = None
+    tab.workspace_revision = None
     tab.position = position
     return tab
 
@@ -117,6 +119,80 @@ class TestCreateTab:
             service.create_tab("Query 4")
 
         assert captured["position"] == 3
+
+    def test_stores_workspace_binding_when_provided(self):
+        service = QueryTabService()
+        session = _mock_session()
+        session.query.return_value.count.return_value = 0
+        captured = {}
+
+        def fake_tab(**kwargs):
+            captured.update(kwargs)
+            return _make_tab(1, kwargs["name"], kwargs["sql_content"])
+
+        with (
+            patch("app.services.query.tab_service.get_session", return_value=session),
+            patch("app.services.query.tab_service.QueryTab", side_effect=fake_tab),
+        ):
+            service.create_tab(
+                "report.sql",
+                "SELECT 1",
+                workspace_path="queries/report.sql",
+                workspace_revision="revision",
+            )
+
+        assert captured["workspace_path"] == "queries/report.sql"
+        assert captured["workspace_revision"] == "revision"
+
+
+class TestGetAndBindWorkspaceFile:
+    def test_get_tab_returns_detached_tab(self):
+        service = QueryTabService()
+        tab = _make_tab(1, "Query 1")
+        session = _mock_session()
+        session.query.return_value.filter_by.return_value.first.return_value = tab
+
+        with patch("app.services.query.tab_service.get_session", return_value=session):
+            result = service.get_tab(1)
+
+        assert result is tab
+        session.expunge.assert_called_once_with(tab)
+
+    def test_find_by_workspace_path_returns_bound_tab(self):
+        service = QueryTabService()
+        tab = _make_tab(1, "report.sql")
+        tab.workspace_path = "queries/report.sql"
+        session = _mock_session()
+        session.query.return_value.filter_by.return_value.first.return_value = tab
+
+        with patch("app.services.query.tab_service.get_session", return_value=session):
+            result = service.find_by_workspace_path("queries/report.sql")
+
+        assert result is tab
+        session.query.return_value.filter_by.assert_called_once_with(
+            workspace_path="queries/report.sql"
+        )
+
+    def test_bind_workspace_file_updates_all_document_metadata(self):
+        service = QueryTabService()
+        tab = _make_tab(1, "Query 1", "SELECT 0")
+        session = _mock_session()
+        session.query.return_value.filter_by.return_value.first.return_value = tab
+
+        with patch("app.services.query.tab_service.get_session", return_value=session):
+            result = service.bind_workspace_file(
+                1,
+                name="report.sql",
+                sql_content="SELECT 1",
+                workspace_path="queries/report.sql",
+                workspace_revision="revision",
+            )
+
+        assert result is tab
+        assert tab.name == "report.sql"
+        assert tab.sql_content == "SELECT 1"
+        assert tab.workspace_path == "queries/report.sql"
+        assert tab.workspace_revision == "revision"
 
 
 class TestUpdateContent:

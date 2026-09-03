@@ -1,6 +1,15 @@
 """Python mirror of the browser-side SqlContextParser for testing and future server-side use."""
 
 import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SqlTableReference:
+    """A physical table reference visible to the active SQL statement."""
+
+    path: str
+    alias: str
 
 
 class SqlContextParser:
@@ -123,6 +132,32 @@ class SqlContextParser:
             aliases[alias] = path
             aliases[path.split(".")[-1]] = path
         return aliases
+
+    @classmethod
+    def extract_table_references(cls, sql: str) -> list[SqlTableReference]:
+        """Return FROM/JOIN sources once and retain each explicit alias."""
+        references: list[SqlTableReference] = []
+        pattern = re.compile(
+            r'\b(?:FROM|JOIN)\s+([\w.`"]+)'
+            r"(?:\s+(?:AS\s+)?" + cls._RESERVED_LOOKAHEAD + r'([\w`"]+))?',
+            re.IGNORECASE,
+        )
+        for match in pattern.finditer(sql):
+            path = re.sub(r'[`"]', "", match.group(1)).lower()
+            alias_raw = match.group(2) if match.group(2) else path.split(".")[-1]
+            alias = re.sub(r'[`"]', "", alias_raw).lower()
+            references.append(SqlTableReference(path=path, alias=alias))
+        return references
+
+    @staticmethod
+    def active_statement(sql: str, cursor_position: int) -> str:
+        """Return the semicolon-delimited statement containing the cursor."""
+        bounded_position = max(0, min(cursor_position, len(sql)))
+        start = sql.rfind(";", 0, bounded_position) + 1
+        end = sql.find(";", bounded_position)
+        if end < 0:
+            end = len(sql)
+        return sql[start:end]
 
     @staticmethod
     def extract_dot_prefix(word_text: str) -> str | None:

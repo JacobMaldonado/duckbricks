@@ -1,32 +1,24 @@
-"""SQL completion schema provider — builds CodeMirror-compatible schema from the metastore."""
+"""SQL completion schema provider backed by canonical metastore assets."""
 
 from app.services.metastore.ducklake_manager import MetastoreManager
 
 
 class CompletionSchemaProvider:
-    """Extracts the full catalog structure and formats it for CodeMirror SQL completion.
-
-    Output format: {qualified_table_path: [{"name": col, "type": dtype}]}
-
-    Each table is registered under three resolvable paths:
-    - table_name
-    - schema.table_name
-    - catalog.schema.table_name
-    """
+    """Build canonical table records for the browser-side SQL completion index."""
 
     def __init__(self, metastore: MetastoreManager) -> None:
         self._metastore = metastore
 
     def build(self) -> dict[str, list[dict]]:
-        """Return schema dict keyed by all resolvable table paths."""
+        """Return tables once, retaining their source path and column order."""
         if not self._metastore.is_initialized:
-            return {}
+            return {"tables": []}
 
-        schema: dict[str, list[dict]] = {}
+        assets: list[dict] = []
         try:
             catalogs = self._metastore.list_catalogs()
         except Exception:
-            return {}
+            return {"tables": []}
 
         for catalog in catalogs:
             try:
@@ -43,11 +35,22 @@ class CompletionSchemaProvider:
                 for table_info in tables:
                     table_name = table_info["name"]
                     columns = self._metastore.list_columns(catalog, schema_name, table_name)
-                    for path in (
-                        table_name,
-                        f"{schema_name}.{table_name}",
-                        f"{catalog}.{schema_name}.{table_name}",
-                    ):
-                        schema[path] = columns
+                    assets.append(
+                        {
+                            "catalog": catalog,
+                            "schema": schema_name,
+                            "name": table_name,
+                            "qualified_name": f"{catalog}.{schema_name}.{table_name}",
+                            "asset_type": table_info.get("table_type", "BASE TABLE"),
+                            "columns": [
+                                {
+                                    **column,
+                                    "data_type": column.get("type", ""),
+                                    "ordinal": ordinal,
+                                }
+                                for ordinal, column in enumerate(columns, start=1)
+                            ],
+                        }
+                    )
 
-        return schema
+        return {"tables": assets}

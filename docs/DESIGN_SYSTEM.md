@@ -153,6 +153,9 @@ Common modifiers: `flat dense round`, `color=white` (on the header).
 - **Dialogs:** `ui.dialog` containing `ui.card` with `q-pa-*` padding and an explicit `min-width`
   (`180px`–`700px` depending on content). File or run inspection may use a maximized dialog when
   simultaneous navigation and content preview need most of the viewport.
+- **Workspace file selection:** use a maximized two-pane dialog when users need to browse a folder
+  tree and inspect file contents before opening. Save As uses the same large-workspace pattern with
+  explicit folder and `.sql` filename selection; replacing an existing file requires confirmation.
 
 ### Cards & Panels
 
@@ -172,9 +175,23 @@ Common modifiers: `flat dense round`, `color=white` (on the header).
 - **Results grid:** `app/ui/components/results_grid.py` renders query results; right-aligned numeric
   cells use muted color `#9e9e9e`. Interactive queries label the count as rows “shown” and place
   an orange warning banner above the grid when the selected row window or 32 MiB browser-data
-  limit truncates the result. The same toolbar provides CSV download and clipboard copy for the
-  displayed result window. Column headers reveal the complete name and DuckDB type on hover.
+  limit truncates the result. The results toolbar is the only persistent result summary and shows
+  both the displayed row count and execution time; it also provides CSV download and clipboard
+  copy for the displayed result window. Column headers reveal the complete name and DuckDB type
+  on hover.
 - **Schema display:** table-formatted information-schema metadata in the Metastore Workbench.
+
+### Query Editor
+
+- Draft tabs persist automatically and show a compact saved/editing state. A workspace-bound tab
+  shows an unsaved marker after its draft diverges from the last explicit file revision.
+- `Open`, `Save`, and `Save As` are visible toolbar actions. `Ctrl/Cmd+S` invokes Save, while
+  `Shift+Enter` executes the current selection or the full editor.
+- SQL completion favors columns belonging to the active statement's `FROM`/`JOIN` sources. Each
+  column option displays its DuckDB type and source; joined-source insertions are alias-qualified.
+  Table positions offer only catalog tables/views, insert `schema.table` references, and avoid
+  unrelated language vocabulary. Full catalog qualification is retained when needed to resolve
+  otherwise identical table paths across catalogs.
 
 ### Alerts & Toasts
 

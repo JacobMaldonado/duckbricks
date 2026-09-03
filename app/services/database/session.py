@@ -120,10 +120,24 @@ def _apply_migrations(engine) -> None:
                 "  id SERIAL PRIMARY KEY,"
                 "  name VARCHAR(255) NOT NULL DEFAULT 'Query 1',"
                 "  sql_content TEXT NOT NULL DEFAULT '',"
+                "  workspace_path VARCHAR(1024) NULL,"
+                "  workspace_revision VARCHAR(64) NULL,"
                 "  position INTEGER NOT NULL DEFAULT 0,"
                 "  created_at TIMESTAMP DEFAULT now(),"
                 "  updated_at TIMESTAMP DEFAULT now()"
                 ")"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE app.query_tabs"
+                " ADD COLUMN IF NOT EXISTS workspace_path VARCHAR(1024) NULL"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE app.query_tabs"
+                " ADD COLUMN IF NOT EXISTS workspace_revision VARCHAR(64) NULL"
             )
         )
         conn.commit()

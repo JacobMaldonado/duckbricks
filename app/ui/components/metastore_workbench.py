@@ -19,7 +19,10 @@ from app.services.metastore.asset_service import (
 from app.ui.components.catalog_browser import CatalogBrowser
 from app.ui.components.results_grid import ResultsGrid
 
-QUALITY_ICON = "verified"
+ESTIMATED_ROWS_ICON = "sym_o_table_rows"
+DATA_FILES_ICON = "sym_o_database"
+QUALITY_ICON = "sym_o_verified"
+USAGE_ICON = "sym_o_monitoring"
 
 METASTORE_WORKBENCH_CSS = """
 <style>
@@ -332,14 +335,14 @@ class MetastoreWorkbench:
                 "Estimated rows",
                 self._format_count(properties.estimated_rows),
                 "Not applicable to views" if asset.is_view else "DuckDB catalog estimate",
-                "table_rows",
+                ESTIMATED_ROWS_ICON,
                 "primary",
             ),
             WorkbenchMetric(
                 "Data files",
                 self._format_count(properties.file_count),
                 self._format_bytes(properties.total_size_bytes),
-                "database",
+                DATA_FILES_ICON,
                 "teal",
             ),
             WorkbenchMetric(
@@ -353,7 +356,7 @@ class MetastoreWorkbench:
                 "Usage",
                 "—",
                 "Not collected",
-                "monitoring",
+                USAGE_ICON,
                 "grey-6",
             ),
         )

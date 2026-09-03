@@ -8,7 +8,8 @@ DuckBricks is a lightweight, self-hosted data platform that provides Databricks-
 
 - **Metastore Workbench** — Browse catalogs, schema assets, comments, columns, previews, and
   DuckLake history in a three-pane workspace.
-- **Query Editor** — Write and run SQL with CodeMirror syntax highlighting and schema-aware autocompletion.
+- **Query Editor** — Author durable SQL drafts, open or save workspace `.sql` files, use
+  source-aware CodeMirror completion, and run bounded browser results safely.
 - **Jobs** — Build workspace-backed SQL/Python DAGs, configure timezone-aware schedules,
   and inspect live run, task, and log telemetry from [Prefect](https://docs.prefect.io/).
 - **Workspace** — File tree, [Marimo](https://marimo.io/) notebooks, and Git integration for versioned data work.

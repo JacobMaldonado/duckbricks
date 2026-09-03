@@ -74,9 +74,12 @@ class ResultsGrid:
                 ]
 
             with ui.row().classes("w-full items-center justify-between q-px-xs q-py-none"):
-                ui.label(_row_summary(result.get("row_count", len(display_rows)))).classes(
-                    "text-caption text-grey"
-                )
+                ui.label(
+                    _result_summary(
+                        result.get("row_count", len(display_rows)),
+                        result.get("execution_time_seconds"),
+                    )
+                ).classes("text-caption text-grey")
                 if show_export_actions:
                     self._render_export_menu(ResultExport(columns, display_rows))
 
@@ -207,6 +210,22 @@ def _clipboard_script(text: str) -> str:
 def _row_summary(row_count: int) -> str:
     noun = "row" if row_count == 1 else "rows"
     return f"{row_count:,} {noun} shown"
+
+
+def _result_summary(row_count: int, execution_time_seconds: float | None) -> str:
+    row_summary = _row_summary(row_count)
+    if execution_time_seconds is None:
+        return row_summary
+    return f"{row_summary} · Execution time {_format_execution_time(execution_time_seconds)}"
+
+
+def _format_execution_time(execution_time_seconds: float) -> str:
+    duration = max(0.0, execution_time_seconds)
+    if duration < 0.001:
+        return "<1 ms"
+    if duration < 1:
+        return f"{duration * 1_000:.0f} ms"
+    return f"{duration:.2f} s"
 
 
 def _truncation_message(result: dict) -> str | None:

@@ -28,11 +28,24 @@ class QueryTabService:
                 session.expunge(tab)
             return tabs
 
-    def create_tab(self, name: str, sql_content: str = "") -> QueryTab:
+    def create_tab(
+        self,
+        name: str,
+        sql_content: str = "",
+        *,
+        workspace_path: str | None = None,
+        workspace_revision: str | None = None,
+    ) -> QueryTab:
         """Append a new tab at the end of the list."""
         with get_session() as session:
             next_position = session.query(QueryTab).count()
-            tab = QueryTab(name=name, sql_content=sql_content, position=next_position)
+            tab = QueryTab(
+                name=name,
+                sql_content=sql_content,
+                workspace_path=workspace_path,
+                workspace_revision=workspace_revision,
+                position=next_position,
+            )
             session.add(tab)
             session.flush()
             session.refresh(tab)
@@ -46,6 +59,48 @@ class QueryTabService:
             if tab is None:
                 raise ValueError(f"Tab {tab_id} not found")
             tab.sql_content = sql_content
+
+    def get_tab(self, tab_id: int) -> QueryTab:
+        """Return one detached tab or raise when it no longer exists."""
+        with get_session() as session:
+            tab: QueryTab | None = session.query(QueryTab).filter_by(id=tab_id).first()
+            if tab is None:
+                raise ValueError(f"Tab {tab_id} not found")
+            session.expunge(tab)
+            return tab
+
+    def find_by_workspace_path(self, workspace_path: str) -> QueryTab | None:
+        """Return the tab already bound to a workspace file, when present."""
+        with get_session() as session:
+            tab: QueryTab | None = (
+                session.query(QueryTab).filter_by(workspace_path=workspace_path).first()
+            )
+            if tab is not None:
+                session.expunge(tab)
+            return tab
+
+    def bind_workspace_file(
+        self,
+        tab_id: int,
+        *,
+        name: str,
+        sql_content: str,
+        workspace_path: str,
+        workspace_revision: str,
+    ) -> QueryTab:
+        """Bind a tab draft to a saved workspace SQL file."""
+        with get_session() as session:
+            tab: QueryTab | None = session.query(QueryTab).filter_by(id=tab_id).first()
+            if tab is None:
+                raise ValueError(f"Tab {tab_id} not found")
+            tab.name = name
+            tab.sql_content = sql_content
+            tab.workspace_path = workspace_path
+            tab.workspace_revision = workspace_revision
+            session.flush()
+            session.refresh(tab)
+            session.expunge(tab)
+            return tab
 
     def rename_tab(self, tab_id: int, name: str) -> None:
         """Update the display name of a tab."""

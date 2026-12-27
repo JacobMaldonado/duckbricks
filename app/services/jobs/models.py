@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 
@@ -18,6 +19,7 @@ class JobTaskInput:
     depends_on: tuple[str, ...] = ()
     task_id: int | None = None
     legacy_content: str = ""
+    configuration: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,7 @@ class JobTaskSnapshot:
     legacy_content: str
     position: int
     dependency_ids: tuple[int, ...] = ()
+    configuration: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)

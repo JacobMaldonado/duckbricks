@@ -110,6 +110,7 @@ class JobService:
                 task.executor_type = task_input.executor_type
                 task.content = task_input.legacy_content if not task_input.file_path else ""
                 task.file_path = task_input.file_path
+                task.configuration = task_input.configuration
                 task.position = position
                 session.flush()
                 retained_ids.add(task.id)
@@ -268,6 +269,7 @@ class JobService:
                     file_path=task.file_path,
                     position=task.position,
                     dependency_ids=tuple(edge.depends_on_task_id for edge in task.dependency_edges),
+                    configuration=task.configuration,
                 )
                 for task in sorted(job.tasks, key=lambda item: item.position)
             ]

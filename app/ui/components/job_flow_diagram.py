@@ -42,7 +42,12 @@ class JobFlowDiagram:
         for task in tasks:
             node_id = node_id_by_key[task.key]
             label = cls._escape_label(task.name or "Unnamed task")
-            source = cls._escape_label(Path(task.file_path).name) if task.file_path else "No file"
+            if task.configuration is not None:
+                source = "Built-in"
+            else:
+                source = (
+                    cls._escape_label(Path(task.file_path).name) if task.file_path else "No file"
+                )
             lines.append(f'    {node_id}["<b>{label}</b><br/><small>{source}</small>"]')
         for task in tasks:
             for dependency_key in task.depends_on:

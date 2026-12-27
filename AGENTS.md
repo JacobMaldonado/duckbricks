@@ -32,6 +32,9 @@ describing behavior that is no longer true.
 - Job tasks created or edited through the UI use workspace-relative `.sql` or `.py` files. Inline
   source exists only as a compatibility path for legacy jobs and must not be reintroduced into the
   current editor without an explicit product decision.
+- Default jobs (PostgreSQL backup, lake compaction, lake vacuum) are ordinary jobs with one built-in
+  task whose validated settings live in `job_tasks.configuration`. Backups stay outside the DuckLake
+  data path, and vacuum must never delete files that a stored backup still needs.
 - Jobs support explicit directed acyclic graphs, including independent roots, branches, and joins.
   Validate missing dependencies, self-dependencies, and cycles before persistence or execution.
 - Workspace paths must resolve inside the configured workspace root. Never weaken the existing

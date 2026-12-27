@@ -13,6 +13,7 @@ from app.services.completion.schema_provider import CompletionSchemaProvider
 from app.services.health import health_service
 from app.services.metastore import manager
 from app.services.startup import ApplicationStartup
+from app.ui.pages.default_job_editor import default_job_editor_page
 from app.ui.pages.explorer import explorer_page
 from app.ui.pages.job_detail import job_detail_page
 from app.ui.pages.job_editor import job_editor_page
@@ -85,9 +86,9 @@ def query(table: str | None = None):
 
 
 @ui.page("/jobs")
-def jobs():
+def jobs(tab: str | None = None):
     """Jobs management page."""
-    jobs_page()
+    jobs_page(tab)
 
 
 @ui.page("/jobs/new")
@@ -96,9 +97,15 @@ def new_job():
     job_editor_page()
 
 
+@ui.page("/jobs/new/{template_key}")
+def new_default_job(template_key: str):
+    """Configure one of the predefined default jobs."""
+    default_job_editor_page(template_key)
+
+
 @ui.page("/jobs/{job_id}/edit")
 def edit_job(job_id: int):
-    """Edit a workspace-backed job."""
+    """Edit a workspace-backed or default job."""
     job_editor_page(job_id)
 
 

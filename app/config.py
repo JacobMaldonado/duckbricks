@@ -52,6 +52,9 @@ DATABASE_URL: str = os.getenv(
     "DATABASE_URL", "postgresql://duckbricks:duckbricks@localhost:5432/duckbricks"
 )
 
+# Defaults to a "prefect" database beside DATABASE_URL, matching the Compose stack.
+PREFECT_DATABASE_URL: str = os.getenv("PREFECT_DATABASE_URL", "")
+
 WORKSPACE_PATH: str = os.getenv("DUCKBRICKS_WORKSPACE_PATH", "./workspace")
 
 MARIMO_URL: str = os.getenv("MARIMO_URL", "/marimo")
@@ -85,6 +88,7 @@ class RuntimeConfiguration:
     prefect_external_url: str
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""
+    aws_region: str = "us-east-1"
     minio_endpoint: str = ""
     r2_account_id: str = ""
     gcs_key_id: str = ""
@@ -110,6 +114,7 @@ class RuntimeConfiguration:
             prefect_external_url=PREFECT_EXTERNAL_URL,
             aws_access_key_id=AWS_ACCESS_KEY_ID,
             aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
+            aws_region=AWS_REGION,
             minio_endpoint=MINIO_ENDPOINT,
             r2_account_id=R2_ACCOUNT_ID,
             gcs_key_id=GCS_KEY_ID,

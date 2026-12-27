@@ -8,12 +8,15 @@ from uuid import UUID
 from nicegui import ui
 
 from app.services.database.models.app import Job
+from app.services.default_jobs.definitions import PostgresBackupConfig
+from app.services.default_jobs.job_factory import config_for, template_for
 from app.services.jobs import JobService, JobTelemetryService
 from app.services.jobs.models import JobRunSummary, JobTaskInput, RunLogEntry, TaskRunSummary
 from app.services.jobs.schedule_service import JobScheduleService
 from app.services.prefect import prefect_client
 from app.ui.components.job_flow_diagram import JobFlowDiagram
 from app.ui.components.layout import layout_frame
+from app.ui.components.restore_points import RestorePointsCard
 from app.ui.pages.jobs import _STATE_COLORS, JobsDashboard
 
 JOB_DETAIL_CSS = """
@@ -54,6 +57,10 @@ class JobDetailPage:
         with ui.column().classes("w-full job-detail-page gap-4 q-pa-lg"):
             self._render_header()
             self._render_definition_summary()
+            if template_for(self._job):
+                config = config_for(self._job)
+                if isinstance(config, PostgresBackupConfig):
+                    RestorePointsCard(config.backup_set).render()
             with ui.card().classes("w-full q-pa-none gap-0"):
                 with ui.row().classes("w-full items-center q-pa-md"):
                     with ui.column().classes("gap-0"):
@@ -114,13 +121,17 @@ class JobDetailPage:
                     ),
                     "schedule",
                 )
-                self._property("Tasks", str(len(self._job.tasks)), "account_tree")
-                source_count = sum(1 for task in self._job.tasks if task.file_path)
-                self._property(
-                    "Workspace sources",
-                    f"{source_count} of {len(self._job.tasks)} configured",
-                    "folder_open",
-                )
+                if template_for(self._job):
+                    for label, value in config_for(self._job).summary():
+                        self._property(label, value, "tune")
+                else:
+                    self._property("Tasks", str(len(self._job.tasks)), "account_tree")
+                    source_count = sum(1 for task in self._job.tasks if task.file_path)
+                    self._property(
+                        "Workspace sources",
+                        f"{source_count} of {len(self._job.tasks)} configured",
+                        "folder_open",
+                    )
                 self._latest_container = ui.column().classes("w-full gap-1")
                 with self._latest_container:
                     self._property("Latest run", "Loading Prefect telemetry…", "sync")
@@ -345,6 +356,7 @@ class JobDetailPage:
                     if edge.depends_on_task_id in key_by_id
                 ),
                 legacy_content=task.content,
+                configuration=task.configuration,
             )
             for task in sorted(job.tasks, key=lambda item: item.position)
         )

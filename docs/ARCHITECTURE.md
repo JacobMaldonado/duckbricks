@@ -1,7 +1,7 @@
 # DuckBricks Architecture
 
 **Version:** 0.4.0
-**Last Updated:** 2026-08-25
+**Last Updated:** 2026-12-27
 **Status:** Living Document
 
 ---
@@ -422,8 +422,12 @@ Services communicate via Docker Compose service names:
 3. **duckbricks-data:** Workspace files and local DuckLake Parquet data
 
 **Backup Strategy:**
-- **PostgreSQL:** Use `pg_dump` for logical backups, WAL archiving for PITR
-- **DuckLake:** Back up its PostgreSQL catalog and the configured Parquet/object-storage path together
+- **PostgreSQL:** The PostgreSQL backup default job dumps the application, DuckLake catalog, and
+  Prefect databases to the configured storage backend and applies retention (see section 6.6).
+- **DuckLake data:** Parquet files on object storage are not copied. A restored catalog points at
+  the existing files, and Lake vacuum keeps every file a stored backup still needs. With local
+  storage, back up the volume separately: a dump on the same disk does not survive losing it.
+- **Not included:** `.env` (storage credentials and `DUCKBRICKS_SECRET_KEY`) and workspace files.
 
 **Development vs. Production:**
 - **Dev:** `docker-compose.override.yml` mounts `./app:/app/app` for hot-reload
@@ -583,7 +587,7 @@ jobs
   graph_version, prefect_deployment_id, created_at, updated_at
    │
    └──< job_tasks
-          id, job_id, name, executor_type, content, file_path, position
+          id, job_id, name, executor_type, content, file_path, configuration, position
            │
            └──< job_task_dependencies >── job_tasks
                   task_id                 depends_on_task_id
@@ -592,6 +596,8 @@ jobs
 - `file_path` is stored relative to the configured workspace and is constrained by the service
   to supported SQL or Python files. `content` remains only for executing pre-existing inline jobs;
   the current editor neither creates nor updates inline source.
+- `configuration` is a JSONB object used only by default jobs. A task has either a `file_path` or
+  a `configuration`; for default jobs, `executor_type` is the template key.
 - `position` controls presentation order, while `job_task_dependencies` controls execution order.
 - `graph_version` lets startup migrations distinguish legacy linear jobs from explicit DAGs.
 - `prefect_deployment_id` associates the local definition with its Prefect deployment.
@@ -1095,6 +1101,41 @@ Jobs dashboard/detail page
     └─► JobTelemetryService
             └─► PrefectApiClient batches recent/scheduled flows, task runs, and logs
 ```
+
+### 6.6 Default Jobs
+
+Default jobs are predefined jobs configured from the **Default jobs** tab. Each is stored as an
+ordinary job with one built-in task, so schedules, runs, and logs work like any other job.
+Templates and their validated settings live in `app/services/default_jobs/definitions.py`; the
+executors in `app/services/jobs/executors/default_job_executors.py` delegate to the services.
+
+| Key | Service | What it does |
+|-----|---------|--------------|
+| `postgres_backup` | `PostgresBackupService` | `pg_dump` per database, upload, then retention |
+| `lake_compaction` | `LakeMaintenanceService` | Flush inlined rows, rewrite deleted rows, merge files |
+| `lake_vacuum` | `LakeMaintenanceService` | Expire snapshots, delete obsolete (optionally orphaned) files |
+
+**Backup layout:** `<data path>-backups/<backup set>/<UTC timestamp>/{*.dump,manifest.json}`.
+
+- The folder sits beside the data path because DuckLake's orphan cleanup scans everything below it.
+- The manifest is uploaded last. A run without one is incomplete, hidden, and later cleaned up.
+- The backup set is random per job, so a new installation sharing the storage cannot prune
+  backups made by an older one.
+- Retention runs only after a successful backup, and the newest backup is never deleted.
+- `BackupStore` uses `obstore` because DuckDB can write files to object storage but cannot delete
+  them. GCS is reached through its S3-compatible endpoint, since DuckBricks uses HMAC keys.
+
+**Vacuum and backups:** a restored catalog references every file that was current when the backup
+was taken. Vacuum therefore only deletes files that became obsolete before both the grace period
+and the oldest stored backup containing the catalog. If backups cannot be listed, it deletes
+nothing. Compaction frees no storage by itself; vacuum deletes the files it replaced.
+
+**Restore:** `python -m app.restore_backup` lists backups or restores one. It verifies checksums,
+loads every dump into a new database, and only then renames them into place. Databases that hold
+data are never replaced without `--replace`, and are renamed rather than dropped.
+
+The image installs the PostgreSQL client matching the Compose server's major version. Upgrade both
+together. Two running installations must never share one data path with separate catalogs.
 
 ### 6.5 File Upload and Storage Flow
 

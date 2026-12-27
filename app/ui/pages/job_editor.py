@@ -10,6 +10,7 @@ from nicegui import ui
 
 from app.config import WORKSPACE_PATH
 from app.services.database.models.app import Job
+from app.services.default_jobs.job_factory import template_for
 from app.services.jobs import JobService
 from app.services.jobs.graph_service import JobGraphService
 from app.services.jobs.models import JobDefinitionInput, JobTaskInput
@@ -19,6 +20,7 @@ from app.ui.components.cron_schedule_builder import CronScheduleBuilder
 from app.ui.components.job_flow_diagram import JobFlowDiagram
 from app.ui.components.layout import layout_frame
 from app.ui.components.workspace_file_picker import WorkspaceFilePicker
+from app.ui.pages.default_job_editor import DefaultJobEditorPage
 
 JOB_EDITOR_CSS = """
 <style>
@@ -394,4 +396,10 @@ class JobEditorPage:
 
 def job_editor_page(job_id: int | None = None) -> None:
     """Render the create or edit route."""
-    JobEditorPage(JobService(), WorkspaceService(WORKSPACE_PATH)).render(job_id)
+    job_service = JobService()
+    job = job_service.get_job(job_id) if job_id is not None else None
+    template = template_for(job) if job else None
+    if job and template:
+        DefaultJobEditorPage(job_service, template, job).render()
+        return
+    JobEditorPage(job_service, WorkspaceService(WORKSPACE_PATH)).render(job_id)

@@ -61,7 +61,7 @@ def execute_task(snapshot: JobTaskSnapshot) -> dict[str, Any]:
 
     content, absolute_path = _resolve_source(snapshot)
     executor = ExecutorRegistry.resolve(snapshot.executor_type)
-    result = executor.execute(content, {}, file_path=absolute_path)
+    result = executor.execute(content, snapshot.configuration or {}, file_path=absolute_path)
     if result.get("status") == "error":
         raise RuntimeError(result.get("output", "unknown error"))
     return result

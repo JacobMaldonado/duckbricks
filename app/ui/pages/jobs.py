@@ -11,10 +11,12 @@ from sqlalchemy.exc import OperationalError
 
 from app.services.database.connection import DatabaseConnection
 from app.services.database.models.app import Job
+from app.services.default_jobs.job_factory import template_for
 from app.services.jobs import JobService, JobTelemetryService
 from app.services.jobs.models import JobRunSummary, JobTelemetry
 from app.services.jobs.schedule_service import JobScheduleService
 from app.services.prefect import prefect_client
+from app.ui.components.default_jobs_gallery import DefaultJobsGallery
 from app.ui.components.layout import layout_frame
 
 JOBS_DASHBOARD_CSS = """
@@ -24,6 +26,7 @@ JOBS_DASHBOARD_CSS = """
 .jobs-table-header,
 .jobs-row {
     display: grid;
+    width: 100%;
     grid-template-columns: minmax(220px, 1.7fr) minmax(190px, 1.25fr) 90px
                            minmax(175px, 1.15fr) minmax(150px, 1fr) 150px;
     align-items: center;
@@ -32,8 +35,10 @@ JOBS_DASHBOARD_CSS = """
 .jobs-table-header { color: #757575; font-size: 12px; font-weight: 500; }
 .jobs-row { background: white; border-top: 1px solid #eeeeee; min-height: 88px; }
 .jobs-row:hover { background: #fafafa; }
+.jobs-row > * { min-width: 0; }
+.jobs-row .ellipsis { max-width: 100%; }
 .jobs-state-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; }
-@media (max-width: 1100px) {
+@media (max-width: 1350px) {
     .jobs-table-header { display: none; }
     .jobs-row { grid-template-columns: minmax(220px, 1.5fr) minmax(180px, 1fr) 100px 150px; }
     .jobs-last-run { grid-column: 1 / 3; }
@@ -76,7 +81,7 @@ class JobsDashboard:
         self._search = ""
         self._status_filter = "All"
 
-    def render(self) -> None:
+    def render(self, *, show_default_jobs: bool = False) -> None:
         layout_frame("Jobs")
         ui.add_head_html(JOBS_DASHBOARD_CSS)
         with ui.column().classes("w-full jobs-page gap-4 q-pa-lg"):
@@ -94,19 +99,30 @@ class JobsDashboard:
                 return
 
             self._render_header()
-            self._summary_container = ui.column().classes("w-full")
-            self._render_summary()
-            self._render_filters()
-            with ui.card().classes("w-full q-pa-none gap-0"):
-                with ui.element("div").classes("jobs-table-header q-px-md q-py-sm"):
-                    for label in ("JOB", "SCHEDULE", "TASKS", "LAST RUN", "NEXT RUN", ""):
-                        ui.label(label)
-                self._rows_container = ui.column().classes("w-full gap-0")
-                self._render_rows()
+            with ui.tabs().props("align=left no-caps") as tabs:
+                my_jobs = ui.tab("My jobs")
+                default_jobs = ui.tab("Default jobs")
+            selected = default_jobs if show_default_jobs else my_jobs
+            with ui.tab_panels(tabs, value=selected).classes("w-full bg-transparent"):
+                with ui.tab_panel(my_jobs).classes("gap-4").style("padding: 0"):
+                    self._render_my_jobs()
+                with ui.tab_panel(default_jobs).style("padding: 2px"):
+                    DefaultJobsGallery(self._jobs).render()
 
         if self._jobs:
             ui.timer(0.05, self._refresh_telemetry, once=True)
             ui.timer(30, self._refresh_telemetry)
+
+    def _render_my_jobs(self) -> None:
+        self._summary_container = ui.column().classes("w-full")
+        self._render_summary()
+        self._render_filters()
+        with ui.card().classes("w-full q-pa-none gap-0"):
+            with ui.element("div").classes("jobs-table-header q-px-md q-py-sm"):
+                for label in ("JOB", "SCHEDULE", "TASKS", "LAST RUN", "NEXT RUN", ""):
+                    ui.label(label)
+            self._rows_container = ui.column().classes("w-full gap-0")
+            self._render_rows()
 
     def _render_header(self) -> None:
         with ui.row().classes("w-full items-end gap-3"):
@@ -229,8 +245,12 @@ class JobsDashboard:
                     ui.badge(label, color=color).props("outline")
             with ui.column().classes("gap-0"):
                 ui.label(str(len(job.tasks))).classes("text-body1 text-weight-medium")
-                missing = sum(1 for task in job.tasks if not task.file_path)
-                ui.label(f"{missing} missing" if missing else "Workspace").classes(
+                is_default_job = template_for(job) is not None
+                missing = (
+                    0 if is_default_job else sum(1 for task in job.tasks if not task.file_path)
+                )
+                source = "Default job" if is_default_job else "Workspace"
+                ui.label(f"{missing} missing" if missing else source).classes(
                     f"text-caption {'text-negative' if missing else 'text-grey-6'}"
                 )
             with ui.column().classes("gap-1 jobs-last-run"):
@@ -436,6 +456,8 @@ class JobsDashboard:
                     )
 
 
-def jobs_page() -> None:
+def jobs_page(tab: str | None = None) -> None:
     """Render the Jobs operations dashboard."""
-    JobsDashboard(JobService(), JobTelemetryService(prefect_client)).render()
+    JobsDashboard(JobService(), JobTelemetryService(prefect_client)).render(
+        show_default_jobs=tab == "default"
+    )

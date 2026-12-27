@@ -1,7 +1,7 @@
 # DuckBricks Design System
 
-**Version:** 1.2.0
-**Last Updated:** August 25, 2026
+**Version:** 1.3.0
+**Last Updated:** December 27, 2026
 
 A design system for the DuckBricks data platform. This document describes the visual language and styling conventions used across the NiceGUI application, and is the reference for any UI work.
 
@@ -125,6 +125,8 @@ Spacing is applied via Quasar spacing utility classes (`q-pa-*`, `q-ma-*`, `q-mx
   inspector. On narrow screens the panes stack vertically.
 - **Jobs dashboard:** responsive KPI cards followed by a searchable operations table; compact
   screens may hide secondary schedule and task-count columns without hiding primary actions.
+- **Default jobs:** a card gallery in its own Jobs tab; each card opens a form with settings on the
+  left and a live summary with the save action on the right. Columns stack on narrow screens.
 - **Pipeline editor:** full-page two-column workspace with definition/tasks on the left and a
   persistent flow preview on the right; columns stack on narrow screens.
 - **Full-height content:** `height: calc(100vh - 64px)` with `overflow: hidden` on `body` and `.nicegui-content` set to `p-0`.
@@ -303,6 +305,7 @@ DuckBricks design aims to be:
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 1.3.0 | December 27, 2026 | Documented the default jobs gallery and form layout. |
 | 1.1.1 | August 24, 2026 | Documented active-route highlighting and the user-controlled compact navigation mode. |
 | 1.1.0 | August 23, 2026 | Aligned to actual NiceGUI/Quasar + Material Icons stack; corrected colors, icons, and code conventions; removed Tailwind/BEM/Lucide references. |
 | 1.0.0 | March 14, 2026 | Initial design system release. |

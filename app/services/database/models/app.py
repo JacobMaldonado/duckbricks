@@ -1,6 +1,7 @@
 """SQLAlchemy ORM models for the app schema — jobs, tasks, execution history, and git."""
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.services.database.base import Base
@@ -61,6 +63,9 @@ class JobTask(Base):
     executor_type: Mapped[str] = mapped_column(String(50), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False, default="")
     file_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    configuration: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     job: Mapped["Job"] = relationship("Job", back_populates="tasks")

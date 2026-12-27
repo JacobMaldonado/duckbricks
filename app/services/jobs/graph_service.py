@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 
+from app.services.default_jobs.definitions import DEFAULT_JOBS
 from app.services.jobs.models import JobTaskInput, JobTaskSnapshot
 
 
@@ -44,7 +45,10 @@ class JobGraphService:
         key_set = set(keys)
         dependencies: dict[str, tuple[str, ...]] = {}
         for task in tasks:
-            if not task.file_path and not task.legacy_content:
+            if task.configuration is not None:
+                if task.executor_type not in DEFAULT_JOBS or task.file_path:
+                    raise JobGraphValidationError(f"Task '{task.name}' is not a default job.")
+            elif not task.file_path and not task.legacy_content:
                 raise JobGraphValidationError(f"Task '{task.name}' requires a workspace file.")
             if task.file_path:
                 expected_executor = cls.executor_for_path(task.file_path)

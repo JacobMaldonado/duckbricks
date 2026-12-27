@@ -12,6 +12,7 @@ DuckBricks is a lightweight, self-hosted data platform that provides Databricks-
   source-aware CodeMirror completion, and run bounded browser results safely.
 - **Jobs** — Build workspace-backed SQL/Python DAGs, configure timezone-aware schedules,
   and inspect live run, task, and log telemetry from [Prefect](https://docs.prefect.io/).
+- **Default jobs** — Configure ready-made PostgreSQL backups, lake compaction, and lake vacuum.
 - **Workspace** — File tree, [Marimo](https://marimo.io/) notebooks, and Git integration for versioned data work.
 - **Settings** — Configure storage backend and connection settings.
 
@@ -62,6 +63,8 @@ The web UI is available at `http://localhost:8082`.
 | `/query` | Query Editor with SQL autocompletion |
 | `/jobs` | Job operations dashboard with live Prefect status |
 | `/jobs/new` | Create a scheduled or manual workspace-backed DAG |
+| `/jobs?tab=default` | Default jobs: PostgreSQL backup, lake compaction, lake vacuum |
+| `/jobs/new/{key}` | Configure a default job |
 | `/jobs/{id}` | Job definition, flow graph, recent runs, tasks, and logs |
 | `/jobs/{id}/edit` | Edit a job, workspace files, dependencies, and schedule |
 | `/workspace` | File tree, Marimo notebooks, Git integration |
@@ -88,6 +91,7 @@ Configuration is loaded from environment variables (or a `.env` file). See `app/
 | `DUCKLAKE_PG_DATABASE` | `duckbricks` | PostgreSQL database for the DuckLake catalog |
 | `DUCKLAKE_PG_USER` | `duckbricks` | PostgreSQL user for the DuckLake catalog |
 | `DUCKLAKE_PG_PASSWORD` | `duckbricks` | PostgreSQL password for the DuckLake catalog |
+| `PREFECT_DATABASE_URL` | `prefect` database beside `DATABASE_URL` | Prefect database included in backups |
 | `MARIMO_URL` | `/marimo` | Public base path for Marimo |
 | `MARIMO_INTERNAL_URL` | `http://localhost:2718` | Internal Marimo server URL |
 | `PREFECT_API_URL` | — | Prefect API used by the SDK and worker |
@@ -96,6 +100,33 @@ Configuration is loaded from environment variables (or a `.env` file). See `app/
 
 Docker Compose supplies container-aware defaults such as `postgres`, `prefect-server`, and
 `marimo`. Override them in `.env` when deploying with a different network topology.
+
+## Backup and Restore
+
+Create a **PostgreSQL backup** job under **Jobs → Default jobs**. Backups go to the configured
+storage backend, in a folder beside the data path.
+
+To move DuckBricks to another computer that uses the same object storage:
+
+1. Stop DuckBricks on the old computer. Two running copies with separate catalogs would delete or
+   overwrite each other's files.
+2. Clone the repository and copy the same `.env`, including the storage credentials and
+   `DUCKBRICKS_SECRET_KEY`. Backups do not contain it.
+3. Restore before starting the application:
+
+```bash
+docker compose up -d --wait postgres
+docker compose run --rm --no-deps duckbricks python -m app.restore_backup            # list
+docker compose run --rm --no-deps duckbricks python -m app.restore_backup --latest   # restore
+docker compose up -d --wait
+```
+
+If the target already holds data, run `docker compose stop` and start only `postgres` first, then
+add `--replace`. The current databases are kept under a new name. Workspace files are not part of
+the backup.
+
+After a restore, Prefect shows the run that created the backup as still running, because it was
+running when the database was dumped. It is harmless and can be cancelled in Prefect.
 
 ## Health Checks
 

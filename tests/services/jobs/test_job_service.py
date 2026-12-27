@@ -137,3 +137,22 @@ class TestJobService:
             updated = service.save_job_definition(updated_definition, job_id=saved.id)
 
         assert {task.name: task.id for task in updated.tasks} == ids_by_name
+
+    def test_default_job_configuration_round_trips(self):
+        from app.services.default_jobs.definitions import LAKE_VACUUM, LakeVacuumConfig
+        from app.services.default_jobs.job_factory import DefaultJobService, config_for
+
+        with _mock_prefect():
+            service = JobService()
+            options = {"schedule_cron": None, "schedule_timezone": "UTC", "is_enabled": True}
+            factory = DefaultJobService(service)
+            job = factory.save(LAKE_VACUUM, LakeVacuumConfig(), name="Vacuum", **options)
+            updated = factory.save(
+                LAKE_VACUUM, LakeVacuumConfig(history_days=9), name="Vacuum", job=job, **options
+            )
+            snapshot = service.get_task_snapshots(job.id)[0]
+
+        assert updated.id == job.id
+        assert updated.tasks[0].id == job.tasks[0].id
+        assert config_for(updated).history_days == 9
+        assert snapshot.configuration["history_days"] == 9

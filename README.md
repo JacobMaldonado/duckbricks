@@ -104,29 +104,56 @@ Docker Compose supplies container-aware defaults such as `postgres`, `prefect-se
 ## Backup and Restore
 
 Create a **PostgreSQL backup** job under **Jobs → Default jobs**. Backups go to the configured
-storage backend, in a folder beside the data path.
+storage backend, in a folder beside the data path. For example, a data path of
+`s3://bucket/duckbricks/` stores them in `s3://bucket/duckbricks-backups/`.
 
-To move DuckBricks to another computer that uses the same object storage:
+Each backup holds the DuckLake catalog, jobs, schedules, query tabs, Git connections, and Prefect
+history. It does not include:
 
-1. Stop DuckBricks on the old computer. Two running copies with separate catalogs would delete or
-   overwrite each other's files.
-2. Clone the repository and copy the same `.env`, including the storage credentials and
-   `DUCKBRICKS_SECRET_KEY`. Backups do not contain it.
-3. Restore before starting the application:
+- `.env`. Keep a safe copy: without the storage credentials the backups cannot be read, and without
+  the same `DUCKBRICKS_SECRET_KEY` the saved Git connections cannot be decrypted.
+- Workspace files.
+- Table data, which stays in the configured storage. With local storage, copy the data folder and
+  its backups folder to the new computer as well.
+
+### Restore on another computer
+
+1. Stop DuckBricks on the old computer with `docker compose stop`, and leave it stopped. Two
+   running copies with separate catalogs would delete or overwrite each other's files.
+2. Clone the repository and copy the same `.env` into it.
+3. Start only PostgreSQL:
+
+   ```bash
+   docker compose up -d --wait postgres
+   ```
+
+4. Restore the newest backup. This downloads it, verifies its checksums, and restores every
+   database in it:
+
+   ```bash
+   docker compose run --rm --no-deps duckbricks python -m app.restore_backup --latest
+   ```
+
+5. Start everything:
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+To restore an older backup, list them and pass an ID from the list in place of `--latest`:
 
 ```bash
-docker compose up -d --wait postgres
-docker compose run --rm --no-deps duckbricks python -m app.restore_backup            # list
-docker compose run --rm --no-deps duckbricks python -m app.restore_backup --latest   # restore
-docker compose up -d --wait
+docker compose run --rm --no-deps duckbricks python -m app.restore_backup
 ```
 
-If the target already holds data, run `docker compose stop` and start only `postgres` first, then
-add `--replace`. The current databases are kept under a new name. Workspace files are not part of
-the backup.
+### Restore over existing data
 
-After a restore, Prefect shows the run that created the backup as still running, because it was
-running when the database was dumped. It is harmless and can be cancelled in Prefect.
+The restore refuses to touch databases that already hold data. To roll an installation back, run
+`docker compose stop`, then follow steps 3 to 5 and add `--replace` in step 4. The current
+databases are kept under a new name.
+
+After restoring a backup made by a job, Prefect shows that backup run as still running, because it
+was running when the database was dumped. It is harmless and can be cancelled in Prefect.
 
 ## Health Checks
 

@@ -12,6 +12,9 @@ class JobScheduleValidationError(ValueError):
     """Raised when a cron expression or timezone is invalid."""
 
 
+_WEEKDAYS = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+
+
 class JobScheduleService:
     """Creates and validates the five-field cron schedules supported by the editor."""
 
@@ -81,7 +84,12 @@ class JobScheduleService:
         if (month_day, month, weekday) == ("*", "*", "*"):
             return f"Daily at {int(hour):02d}:{int(minute):02d}{suffix}"
         if (month_day, month) == ("*", "*") and weekday != "*":
-            return f"Weekly on day {weekday} at {int(hour):02d}:{int(minute):02d}{suffix}"
+            day = (
+                _WEEKDAYS[int(weekday) % 7]
+                if weekday.isdigit() and int(weekday) <= 7
+                else f"day {weekday}"
+            )
+            return f"Weekly on {day} at {int(hour):02d}:{int(minute):02d}{suffix}"
         if month == "*" and weekday == "*" and month_day != "*":
             return f"Monthly on day {month_day} at {int(hour):02d}:{int(minute):02d}{suffix}"
         return f"{cron_expression}{suffix}"

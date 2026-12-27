@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from zoneinfo import available_timezones
 
@@ -30,7 +31,9 @@ class CronScheduleBuilder:
         timezone: str,
         *,
         is_enabled: bool,
+        on_change: Callable[[], None] | None = None,
     ) -> None:
+        self._on_change = on_change
         self._initial_cron = cron_expression
         self._initial_timezone = timezone
         self._initial_enabled = is_enabled
@@ -59,6 +62,7 @@ class CronScheduleBuilder:
                 self._enabled_switch = ui.switch(
                     "Schedule enabled", value=self._initial_enabled
                 ).props("color=primary")
+                self._enabled_switch.on_value_change(lambda _: self._notify_change())
 
             with ui.row().classes("w-full items-start gap-3"):
                 self._mode_select = (
@@ -104,7 +108,7 @@ class CronScheduleBuilder:
             mode,
             hour=hour,
             minute=minute,
-            weekday=int(self._weekday_select.value or 1) if self._weekday_select else 1,
+            weekday=int(self._weekday_select.value) if self._weekday_select else 1,
             month_day=int(self._month_day_input.value or 1) if self._month_day_input else 1,
         )
 
@@ -178,9 +182,14 @@ class CronScheduleBuilder:
                     self._month_day_input.on_value_change(lambda _: self._refresh_preview())
         self._refresh_preview()
 
+    def _notify_change(self) -> None:
+        if self._on_change:
+            self._on_change()
+
     def _refresh_preview(self) -> None:
         if not self._preview_container:
             return
+        self._notify_change()
         self._preview_container.clear()
         with self._preview_container:
             try:

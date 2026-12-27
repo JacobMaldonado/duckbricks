@@ -16,9 +16,6 @@ venv/
 *.ducklake.files/
 data/
 
-# Poetry
-poetry.lock
-
 # Testing
 .pytest_cache/
 htmlcov/
